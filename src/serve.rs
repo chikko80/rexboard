@@ -159,7 +159,7 @@ pub fn run() -> Result<()> {
         eprintln!("serve {} ended without stopping", previous.pid);
     }
     state::sweep(&previous);
-    state::roll(&paths.transitions());
+    let _ = state::roll(&paths.transitions(), state::TRANSITIONS_MAX);
     let rex_path = rex::locate()?.display().to_string();
     let record = |children: Vec<i32>| Record {
         pid: std::process::id() as i32,
@@ -534,6 +534,7 @@ impl Reducer {
                     self.rows_changed();
                 }
                 self.check_frame();
+                crate::log::keep_within_limit(&paths.log());
                 let line = json!({ "v": VERSION, "heartbeat": true }).to_string();
                 self.subscribers.heartbeat(&line);
                 *self
