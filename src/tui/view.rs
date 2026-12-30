@@ -838,7 +838,7 @@ fn footer_overlay(app: &App, width: usize) -> Option<Line<'static>> {
     }
     if app.filtering {
         let hint = if app.typing {
-            " · enter goes · tab keys · esc closes"
+            " · enter goes · tab needs you · shift-tab keys · esc closes"
         } else {
             ""
         };

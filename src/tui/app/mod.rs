@@ -223,6 +223,8 @@ pub struct App {
     pub filtering: bool,
     /// `--type`: `/` is where the board starts, enter in it jumps and esc leaves.
     pub typing: bool,
+    /// The last key while typing was tab, so the next tab goes on to the next row.
+    tabbed: bool,
     /// `--recent`: the tabs you were in, the one you are in last. Every pane then has a row.
     pub recent: Option<Vec<String>>,
     /// `f` and a letter: only rows with that status show.
@@ -526,7 +528,7 @@ impl App {
             }
             return None;
         }
-        if self.typing && key.code == KeyCode::Tab {
+        if self.typing && key.code == KeyCode::BackTab {
             self.filtering = !self.filtering;
             return None;
         }

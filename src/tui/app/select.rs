@@ -172,7 +172,7 @@ impl App {
     }
 
     /// The NEEDS YOU rows in list order, after opening every group that holds one.
-    fn needs_you_spots(&mut self) -> Vec<Spot> {
+    pub(super) fn needs_you_spots(&mut self) -> Vec<Spot> {
         for row in self.rows.iter().filter(|row| row.group == Group::NeedsYou) {
             if let Some(group) = bucket(&self.view, row) {
                 self.folded.remove(&group);

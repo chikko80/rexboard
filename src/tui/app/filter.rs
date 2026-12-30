@@ -22,7 +22,17 @@ impl App {
     /// each change selects the first match.
     pub(super) fn typing_key(&mut self, key: KeyEvent) -> Option<Effect> {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let tabbed = std::mem::replace(&mut self.tabbed, key.code == KeyCode::Tab);
         match key.code {
+            KeyCode::Tab => {
+                let waiting = self.needs_you_spots();
+                let at = (waiting.iter())
+                    .position(|spot| tabbed && Some(spot) == self.selected.as_ref())
+                    .map_or(0, |at| (at + 1) % waiting.len());
+                if let Some(spot) = waiting.get(at) {
+                    self.selected = Some(spot.clone());
+                }
+            }
             KeyCode::Esc => return Some(Effect::Quit),
             KeyCode::Char('c') if ctrl => return Some(Effect::Quit),
             KeyCode::Enter => return self.jump(),
@@ -272,12 +282,35 @@ mod tests {
     }
 
     #[test]
-    fn tab_switches_between_typing_and_the_keys() {
+    fn tab_goes_to_the_first_row_that_needs_you_and_then_to_the_next() {
         let mut app = tabs();
         press(&mut app, KeyCode::Tab);
+        let last = Some(Spot::Row("local/b".into()));
+        assert_eq!(app.selected, last, "nobody needs you");
+        let mut rows = app.rows.clone();
+        for row in &mut rows {
+            if row.key != "local/new" {
+                row.group = Group::NeedsYou;
+            }
+        }
+        rows.rotate_left(1);
+        app.set_rows(rows, hosts());
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Up);
+        assert_eq!(app.selected, last, "last in the group");
+        for want in ["local/a", "local/here", "local/b", "local/a"] {
+            press(&mut app, KeyCode::Tab);
+            assert_eq!(app.selected, Some(Spot::Row(want.into())));
+        }
+    }
+
+    #[test]
+    fn shift_tab_switches_between_typing_and_the_keys() {
+        let mut app = tabs();
+        press(&mut app, KeyCode::BackTab);
         press(&mut app, KeyCode::Char('j'));
         assert_eq!(app.selected, Some(Spot::Row("local/a".into())));
-        press(&mut app, KeyCode::Tab);
+        press(&mut app, KeyCode::BackTab);
         press(&mut app, KeyCode::Char('b'));
         assert_eq!(app.filter.value(), "b");
     }

@@ -236,7 +236,7 @@ pub struct BoardArgs {
     #[arg(long)]
     pub once: bool,
     /// Open typing into an empty `/`: enter goes to the selected row, the arrows (or `ctrl-n` and
-    /// `ctrl-p`) move, `esc` leaves, and `tab` switches between typing and the board's keys.
+    /// `ctrl-p`) move, `esc` leaves, and `tab` selects the next row that needs you, `shift-tab` switches between typing and the board's keys.
     #[arg(long = "type", requires = "once")]
     pub typing: bool,
     /// List every pane, plain shells too: who needs you, then the rest, last used first. FILE names the Rex windows (tabs) you
