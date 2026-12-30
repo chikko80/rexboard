@@ -221,6 +221,10 @@ pub struct App {
     pub selected: Option<Spot>,
     pub filter: Input,
     pub filtering: bool,
+    /// `--type`: `/` is where the board starts, enter in it jumps and esc leaves.
+    pub typing: bool,
+    /// `--recent`: the tabs you were in, the one you are in last. Every pane then has a row.
+    pub recent: Option<Vec<String>>,
     /// `f` and a letter: only rows with that status show.
     pub status: Option<Status>,
     /// `+` keeps a row's group; with only-kept on (`f+`) only the kept groups show.
@@ -380,7 +384,10 @@ impl App {
             .and_then(|full| self.rows.iter().find(|row| row.key == full.key))
             .map(crate::output::name);
         self.panes = all.len();
-        self.rows = all.into_iter().filter(|row| row.pane.is_agent()).collect();
+        self.rows = match &self.recent {
+            Some(tabs) => filter::last_used_first(all, tabs, self.own.as_deref()),
+            None => all.into_iter().filter(|row| row.pane.is_agent()).collect(),
+        };
         self.follow_keep_flags();
         let keys: BTreeSet<&str> = self.rows.iter().map(|row| row.key.as_str()).collect();
         self.marked
@@ -515,6 +522,13 @@ impl App {
                 }
             }
             return None;
+        }
+        if self.typing && key.code == KeyCode::Tab {
+            self.filtering = !self.filtering;
+            return None;
+        }
+        if self.filtering && self.typing {
+            return self.typing_key(key);
         }
         if self.filtering {
             match key.code {

@@ -9,6 +9,29 @@ impl App {
         !self.pick && !self.once
     }
 
+    /// A key while typing under `--type`: the list moves and jumps without leaving the text, and
+    /// each change selects the first match.
+    pub(super) fn typing_key(&mut self, key: KeyEvent) -> Option<Effect> {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        match key.code {
+            KeyCode::Esc => return Some(Effect::Quit),
+            KeyCode::Char('c') if ctrl => return Some(Effect::Quit),
+            KeyCode::Enter => return self.jump(),
+            KeyCode::Down => self.step(1),
+            KeyCode::Up => self.step(-1),
+            KeyCode::Char('n') if ctrl => self.step(1),
+            KeyCode::Char('p') if ctrl => self.step(-1),
+            _ => {
+                let before = self.filter.value().to_owned();
+                self.filter.handle_event(&Event::Key(key));
+                if self.filter.value() != before {
+                    self.selected = self.spots().first().cloned();
+                }
+            }
+        }
+        None
+    }
+
     /// Whether the row passes the status filter, the `/` text and the kept groups.
     pub(super) fn matches(&self, row: &Row) -> bool {
         self.status.is_none_or(|status| status.matches(row))
@@ -95,10 +118,102 @@ impl App {
     }
 }
 
+/// Every pane but the board's own, a tab with only Rex's own `Window 064cc836` for a name under
+/// its pane's title, last used tab first: then the tabs `tabs` does not name, in
+/// serve's order, and the tab you are in, the last of `tabs`, at the end.
+pub(super) fn last_used_first(all: Vec<Row>, tabs: &[String], own: Option<&str>) -> Vec<Row> {
+    let mut rows: Vec<Row> = all.into_iter().filter(|row| !is_own(row, own)).collect();
+    for Row { pane, .. } in &mut rows {
+        let unnamed = pane
+            .tab
+            .strip_prefix("Window ")
+            .is_some_and(|id| pane.window_id.ends_with(id) && !id.is_empty());
+        let title = crate::pane::bare_title(&pane.title);
+        if unnamed && !title.is_empty() {
+            pane.tab = title.to_owned();
+        }
+    }
+    rows.sort_by_cached_key(|row| {
+        let ago = tabs.iter().rev().position(|tab| *tab == row.pane.window_id);
+        match ago {
+            Some(0) => (2, 0),
+            Some(ago) => (0, ago),
+            None => (1, 0),
+        }
+    });
+    rows
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::tui::app::testkit::*;
+
+    fn tabs() -> App {
+        let mut app = App {
+            once: true,
+            typing: true,
+            filtering: true,
+            own: Some("popup".into()),
+            recent: Some(["b", "a", "b", "here"].map(String::from).into()),
+            ..App::default()
+        };
+        let rows = ["here", "new", "a", "b", "popup"].map(|name| {
+            let mut row = row(&format!("local/{name}"), "unknown", "unreported", true);
+            row.pane.window_id = name.into();
+            row.pane.harness = None;
+            row.pane.source = "inferred".into();
+            row
+        });
+        app.set_rows(rows.into(), hosts());
+        app
+    }
+
+    #[test]
+    fn recent_lists_every_other_pane_last_used_first_and_the_tab_you_are_in_last() {
+        let app = tabs();
+        let keys: Vec<&str> = app.rows.iter().map(|row| row.key.as_str()).collect();
+        assert_eq!(keys, ["local/b", "local/a", "local/new", "local/here"]);
+        assert_eq!(app.selected, Some(Spot::Row("local/b".into())));
+    }
+
+    #[test]
+    fn recent_names_an_unnamed_tab_by_its_title_and_keeps_a_label() {
+        let mut unnamed = row("local/a", "idle", "quiet", true);
+        unnamed.pane.window_id = "window:01a2-064cc836".into();
+        unnamed.pane.tab = "Window 064cc836".into();
+        let named = row("local/b", "idle", "quiet", true);
+        let rows = last_used_first(vec![unnamed, named], &[], None);
+        assert_eq!(
+            (&*rows[0].pane.tab, &*rows[1].pane.tab),
+            ("a title", "main")
+        );
+    }
+
+    #[test]
+    fn typing_filters_and_moves_and_enter_jumps_and_esc_leaves() {
+        let mut app = tabs();
+        press(&mut app, KeyCode::Down);
+        assert_eq!(app.selected, Some(Spot::Row("local/a".into())));
+        typed(&mut app, "new");
+        assert_eq!(app.selected, Some(Spot::Row("local/new".into())));
+        assert!(matches!(press(&mut app, KeyCode::Esc), Some(Effect::Quit)));
+        assert!(matches!(
+            press(&mut app, KeyCode::Enter),
+            Some(Effect::Jump(row)) if row.key == "local/new"
+        ));
+    }
+
+    #[test]
+    fn tab_switches_between_typing_and_the_keys() {
+        let mut app = tabs();
+        press(&mut app, KeyCode::Tab);
+        press(&mut app, KeyCode::Char('j'));
+        assert_eq!(app.selected, Some(Spot::Row("local/a".into())));
+        press(&mut app, KeyCode::Tab);
+        press(&mut app, KeyCode::Char('b'));
+        assert_eq!(app.filter.value(), "b");
+    }
 
     /// `marked_board`'s seat-b (config) and codex (config, favorite), and a favorite and `team`
     /// mark on `local/seat-a`.

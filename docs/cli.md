@@ -208,6 +208,7 @@ rexboard          # in a terminal, with no command
 rexboard board
 rexboard board --status marked                 # only the marked rows, as `f*` does
 rexboard board --once                          # a popup: leaves once a jump lands
+rexboard board --once --type --recent FILE     # a tab switcher: every pane, last used first
 rexboard board --filter host:mini --view host  # as `/host:mini` and `v`
 ```
 
@@ -216,6 +217,8 @@ The board: the agent panes `ls` lists, grouped as `NEEDS YOU`, `WORKING`, `QUIET
 `--filter TEXT`, `--status STATUS`, `--view NAME` and `--keep GROUPING=GROUP` open the board already narrowed, for a window that should start on one thing: they take the values `ls --filter`, `--status`, `--view` and `--keep` take, and set what `/`, `f`, `v` and `+` set (`--keep` turns only-kept on, with exactly the groups given). `--filter` can repeat; the terms join into the one `/` text, so keyed terms narrow as in `ls` and loose words match as one phrase. `esc` and `ff` clear them as they clear what the keys set. A flag wins for that run and is not saved (`--keep` also leaves the saved kept groups alone, whatever `+` does in that run): without one, the board opens with the view, sort, status, `/` text and kept groups it last had ([TUI](tui.md#boardjson)). A status, view or grouping that names nothing fails with `USAGE` before the terminal is even checked, as `ls` does, and lists the ones there are. A built-in view opens with no serve to ask; only an extension field's view waits for serve to name it. `pick` takes the same four.
 
 `--once` runs the whole board, with every key, for a floating pane: a jump that lands goes to the pane, prints `jumped to SESSION › TAB › PANE on HOST` (`{"ok":true,"key":...}` with `--json`) and exits 0, as `pick` does, and a failed jump exits 1 with its error. [TUI](tui.md#popup) has the keys, what `q` and `esc` do, and what it keeps.
+
+`--type` (with `--once`) opens it typing into an empty `/`: `enter` goes to the selected row, the arrows or `ctrl-n` and `ctrl-p` move, `esc` leaves, and `tab` switches between typing and the board's keys. `--recent FILE` (with `--once`) lists every pane but the board's own, plain shells too, last used first. FILE holds Rex window ids, one per line, the window you are in now at the end; that one is listed last, and windows FILE does not name come before it. With `--recent` the board opens with its defaults and leaves board.json alone.
 
 ## `rexboard serve`
 

@@ -114,7 +114,7 @@ pub fn execute(cli: &Cli) -> Result<()> {
             }
             match command {
                 Command::Pick(_) => tui::pick(open, cli.json),
-                Command::Board(args) if args.once => tui::once(open, cli.json),
+                Command::Board(args) if args.once => tui::once(args, cli.json),
                 _ => tui::run(open),
             }
         }

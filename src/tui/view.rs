@@ -837,7 +837,12 @@ fn footer_overlay(app: &App, width: usize) -> Option<Line<'static>> {
         return Some(Line::styled(fit(&text, width), theme::strong()));
     }
     if app.filtering {
-        let text = format!("/ {}{}", app.filter.value(), theme::CURSOR);
+        let hint = if app.typing {
+            " · enter goes · tab keys · esc closes"
+        } else {
+            ""
+        };
+        let text = format!("/ {}{}{hint}", app.filter.value(), theme::CURSOR);
         return Some(Line::styled(fit(&text, width), theme::strong()));
     }
     if let Some(line) = app.action_footer(width) {

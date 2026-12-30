@@ -235,6 +235,15 @@ pub struct BoardArgs {
     /// keeps its own view and sort.
     #[arg(long)]
     pub once: bool,
+    /// Open typing into an empty `/`: enter goes to the selected row, the arrows (or `ctrl-n` and
+    /// `ctrl-p`) move, `esc` leaves, and `tab` switches between typing and the board's keys.
+    #[arg(long = "type", requires = "once")]
+    pub typing: bool,
+    /// List every pane, plain shells too, last used first. FILE names the Rex windows (tabs) you
+    /// were in, one id per line, the one you are in now at the end: that one is listed last. The
+    /// board then opens with its defaults and leaves board.json alone.
+    #[arg(long, value_name = "FILE", requires = "once")]
+    pub recent: Option<PathBuf>,
     #[command(flatten)]
     pub open: OpenArgs,
 }

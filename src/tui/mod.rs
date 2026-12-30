@@ -33,7 +33,7 @@ use ratatui::crossterm::event::{
 use serde_json::json;
 
 use crate::board::Row;
-use crate::cli::OpenArgs;
+use crate::cli::{BoardArgs, OpenArgs};
 use crate::client::{self, Rows};
 use crate::error::{Error, Result};
 use crate::output::{clean, labels, path};
@@ -70,10 +70,17 @@ pub fn check(open: &OpenArgs) -> Result<()> {
 }
 
 /// The board as tui.json, the environment, the pane it runs in and `open` set it up.
-fn start_app(pick: bool, once: bool, open: &OpenArgs) -> Result<App> {
+fn start_app(pick: bool, once: Option<&BoardArgs>, open: &OpenArgs) -> Result<App> {
     let mut app = App::default();
     app.pick = pick;
-    app.once = once;
+    app.once = pick || once.is_some();
+    app.typing = once.is_some_and(|args| args.typing);
+    app.filtering = app.typing;
+    if let Some(path) = once.and_then(|args| args.recent.as_ref()) {
+        let text = std::fs::read_to_string(path)
+            .map_err(|err| Error::usage_with(format!("--recent {}: {err}", path.display()), &[]))?;
+        app.recent = Some(text.lines().map(str::to_owned).collect());
+    }
     let prefs = prefs();
     app.nerd = icons_on(&prefs);
     app.card = prefs.card_on();
@@ -86,7 +93,10 @@ fn start_app(pick: bool, once: bool, open: &OpenArgs) -> Result<App> {
     if pick && let Some(path) = pick_json() {
         app.restore_view_sort(kept::load(&path));
     }
-    if !pick && let Some(path) = board_json() {
+    if !pick
+        && app.recent.is_none()
+        && let Some(path) = board_json()
+    {
         app.remember = true;
         let (prefs, note) = kept::load_board(&path);
         app.restore_board(prefs);
@@ -172,35 +182,36 @@ pub fn run(open: &OpenArgs) -> Result<()> {
     // SIGTERM or SIGHUP (the board window closing) stops the loop, which puts the terminal back.
     stop_on_signals();
     watchdog();
-    board(false, false, open).map(drop)
+    board(false, None, open).map(drop)
 }
 
 /// `rexboard board --once`: the whole board. A jump goes to the row and, once it has landed,
 /// leaves the board; `q` gives up.
-pub fn once(open: &OpenArgs, json: bool) -> Result<()> {
-    choose(false, open, json)
+pub fn once(args: &BoardArgs, json: bool) -> Result<()> {
+    choose(false, Some(args), &args.open, json)
 }
 
 /// `rexboard pick`: the list alone. Enter goes to the row and leaves it; esc gives up.
 pub fn pick(open: &OpenArgs, json: bool) -> Result<()> {
-    choose(true, open, json)
+    choose(true, None, open, json)
 }
 
-fn choose(pick: bool, open: &OpenArgs, json: bool) -> Result<()> {
+fn choose(pick: bool, once: Option<&BoardArgs>, open: &OpenArgs, json: bool) -> Result<()> {
     LEAVE_CODE.store(1, Ordering::SeqCst);
     stop_on_signals();
     watchdog();
-    let row = board(pick, true, open)?.ok_or(Error::Cancelled)?;
+    let row = board(pick, once, open)?.ok_or(Error::Cancelled)?;
     jump::done(&row, json);
     Ok(())
 }
 
 /// Runs the board until it quits, or, when `once`, until a jump to a row has landed: the row.
-fn board(pick: bool, once: bool, open: &OpenArgs) -> Result<Option<Row>> {
+fn board(pick: bool, once: Option<&BoardArgs>, open: &OpenArgs) -> Result<Option<Row>> {
     // Before start_app, whose `--view` asks serve, and the subscriber thread: either may restart
     // serve and say so.
     client::QUIET.store(true, Ordering::Relaxed);
     let mut app = start_app(pick, once, open)?;
+    let once = app.once;
     let mut saved = app.board_prefs();
     let flagged = !open.keep.is_empty();
     let (tx, rx) = mpsc::channel();
