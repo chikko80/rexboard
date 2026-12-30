@@ -278,7 +278,7 @@ fn view_groups(app: &App) -> BTreeMap<usize, String> {
 pub fn heading(fields: Vec<Field>, name: &str) -> Option<String> {
     let app = board(fields);
     Some(match view(&app, name).ok()?.group_by? {
-        Key::Status => return None,
+        Key::Status | Key::Recent => return None,
         Key::Harness => "HARNESS".to_owned(),
         Key::Host => "HOST".to_owned(),
         Key::Session => "SESSION".to_owned(),
@@ -300,6 +300,7 @@ pub fn views(fields: Vec<Field>) -> Vec<(String, Option<String>)> {
         .map(|view| {
             let by = view.group_by.map(|key| match key {
                 Key::Status => "status".to_owned(),
+                Key::Recent => "recent".to_owned(),
                 Key::Harness => "harness".to_owned(),
                 Key::Host => "host".to_owned(),
                 Key::Session => "session".to_owned(),

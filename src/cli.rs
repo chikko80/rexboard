@@ -239,7 +239,7 @@ pub struct BoardArgs {
     /// `ctrl-p`) move, `esc` leaves, and `tab` switches between typing and the board's keys.
     #[arg(long = "type", requires = "once")]
     pub typing: bool,
-    /// List every pane, plain shells too, last used first. FILE names the Rex windows (tabs) you
+    /// List every pane, plain shells too: who needs you, then the rest, last used first. FILE names the Rex windows (tabs) you
     /// were in, one id per line, the one you are in now at the end: that one is listed last. The
     /// board then opens with its defaults and leaves board.json alone.
     #[arg(long, value_name = "FILE", requires = "once")]

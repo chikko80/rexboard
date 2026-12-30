@@ -17,6 +17,9 @@ impl App {
     /// its id when a built-in view has that name.
     pub fn views(&self) -> Vec<View> {
         let mut all = views();
+        if self.recent.is_some() {
+            all.insert(0, recent());
+        }
         for (field, letter) in &self.fields {
             let name = if all.iter().any(|v| v.name == field.name) {
                 field.id.clone()

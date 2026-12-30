@@ -79,6 +79,7 @@ fn start_app(pick: bool, once: Option<&BoardArgs>, open: &OpenArgs) -> Result<Ap
     if let Some(path) = once.and_then(|args| args.recent.as_ref()) {
         let text = std::fs::read_to_string(path)
             .map_err(|err| Error::usage_with(format!("--recent {}: {err}", path.display()), &[]))?;
+        app.view = views::recent();
         app.recent = Some(text.lines().map(str::to_owned).collect());
     }
     let prefs = prefs();

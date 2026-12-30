@@ -9,6 +9,15 @@ impl App {
         !self.pick && !self.once
     }
 
+    /// Under `--recent`, the row of the tab you were in before this one.
+    pub(super) fn last_tab(&self) -> Option<Spot> {
+        let tabs = self.recent.as_ref()?;
+        let here = tabs.last()?;
+        (tabs.iter().rev().filter(|tab| *tab != here))
+            .find_map(|tab| self.rows.iter().find(|row| row.pane.window_id == *tab))
+            .map(|row| Spot::Row(row.key.clone()))
+    }
+
     /// A key while typing under `--type`: the list moves and jumps without leaving the text, and
     /// each change selects the first match.
     pub(super) fn typing_key(&mut self, key: KeyEvent) -> Option<Effect> {
@@ -25,7 +34,12 @@ impl App {
                 let before = self.filter.value().to_owned();
                 self.filter.handle_event(&Event::Key(key));
                 if self.filter.value() != before {
-                    self.selected = self.spots().first().cloned();
+                    self.selected = if self.filter.value().is_empty() {
+                        self.last_tab()
+                    } else {
+                        None
+                    };
+                    self.keep_selection_visible();
                 }
             }
         }
@@ -118,7 +132,7 @@ impl App {
     }
 }
 
-/// Every pane but the board's own, a tab with only Rex's own `Window 064cc836` for a name under
+/// Every pane but the board's own: the ones that need you in serve's order, then the rest, a tab with only Rex's own `Window 064cc836` for a name under
 /// its pane's title, last used tab first: then the tabs `tabs` does not name, in
 /// serve's order, and the tab you are in, the last of `tabs`, at the end.
 pub(super) fn last_used_first(all: Vec<Row>, tabs: &[String], own: Option<&str>) -> Vec<Row> {
@@ -134,11 +148,14 @@ pub(super) fn last_used_first(all: Vec<Row>, tabs: &[String], own: Option<&str>)
         }
     }
     rows.sort_by_cached_key(|row| {
+        if row.group == Group::NeedsYou {
+            return (0, 0);
+        }
         let ago = tabs.iter().rev().position(|tab| *tab == row.pane.window_id);
         match ago {
-            Some(0) => (2, 0),
-            Some(ago) => (0, ago),
-            None => (1, 0),
+            Some(0) => (3, 0),
+            Some(ago) => (1, ago),
+            None => (2, 0),
         }
     });
     rows
@@ -175,6 +192,56 @@ mod tests {
         let keys: Vec<&str> = app.rows.iter().map(|row| row.key.as_str()).collect();
         assert_eq!(keys, ["local/b", "local/a", "local/new", "local/here"]);
         assert_eq!(app.selected, Some(Spot::Row("local/b".into())));
+    }
+
+    #[test]
+    fn recent_shows_who_needs_you_on_top_and_starts_on_the_last_tab() {
+        let mut app = App {
+            view: recent(),
+            typing: true,
+            filtering: true,
+            recent: Some(["a", "b", "gone", "here"].map(String::from).into()),
+            ..App::default()
+        };
+        let rows = [
+            ("here", "quiet"),
+            ("a", "working"),
+            ("b", "quiet"),
+            ("c", "needs_you"),
+        ];
+        app.set_rows(
+            rows.map(|(name, group)| {
+                let mut row = row(&format!("local/{name}"), "done", group, false);
+                row.pane.window_id = name.into();
+                row
+            })
+            .into(),
+            hosts(),
+        );
+        let list: Vec<String> = (app.listed(false).iter())
+            .map(|item| match item {
+                Item::Header { bucket, .. } => bucket.title(),
+                Item::Row(i) => app.rows[*i].key.clone(),
+                Item::Gap => String::new(),
+            })
+            .collect();
+        assert_eq!(
+            list,
+            [
+                "NEEDS YOU",
+                "local/c",
+                "LAST USED",
+                "local/b",
+                "local/a",
+                "local/here"
+            ]
+        );
+        let last = Some(Spot::Row("local/b".into()));
+        assert_eq!(app.selected, last);
+        typed(&mut app, "c");
+        assert_eq!(app.selected, Some(Spot::Row("local/c".into())));
+        press(&mut app, KeyCode::Backspace);
+        assert_eq!(app.selected, last, "an empty search starts over");
     }
 
     #[test]

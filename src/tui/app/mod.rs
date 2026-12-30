@@ -19,7 +19,7 @@ use super::markdown::{self, Block, Run};
 use super::prefs::Digits;
 use super::screen::Screen;
 use super::status::{ALL, Status};
-use super::views::{Bucket, Key, View, arrange, bucket, views};
+use super::views::{Bucket, Key, View, arrange, bucket, recent, views};
 use crate::board::{Group, Row};
 use crate::client::{ExtRun, Field};
 use crate::extension::action::Offered;
@@ -441,6 +441,9 @@ impl App {
         }
         self.apply_view_restore();
         self.recheck_doing();
+        if self.selected.is_none() {
+            self.selected = self.last_tab();
+        }
         self.keep_selection_visible();
     }
 

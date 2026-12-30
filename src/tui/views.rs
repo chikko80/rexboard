@@ -9,6 +9,8 @@ use crate::board::{Group, Row};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Key {
     Status,
+    /// `--recent`: the rows that need you, then all others in one group.
+    Recent,
     Harness,
     Host,
     Session,
@@ -21,6 +23,7 @@ impl Key {
     pub fn grouping(self) -> String {
         match self {
             Key::Status => "status".to_owned(),
+            Key::Recent => "recent".to_owned(),
             Key::Harness => "harness".to_owned(),
             Key::Host => "host".to_owned(),
             Key::Session => "session".to_owned(),
@@ -51,6 +54,14 @@ pub fn views() -> Vec<View> {
         group_by,
     })
     .collect()
+}
+
+/// The view `--recent` opens on.
+pub fn recent() -> View {
+    View {
+        name: "recent".to_owned(),
+        group_by: Some(Key::Recent),
+    }
 }
 
 impl Default for View {
@@ -96,6 +107,8 @@ impl Bucket {
 pub fn value(key: Key, row: &Row) -> Bucket {
     match key {
         Key::Status => Bucket::Status(row.group),
+        Key::Recent if row.group == Group::NeedsYou => Bucket::Status(row.group),
+        Key::Recent => Bucket::Value("last used".to_owned()),
         Key::Harness => Bucket::Value(match row.pane.harness.as_deref() {
             Some(name) if !name.is_empty() => crate::harness::display(name).to_owned(),
             _ => "?".to_owned(),
@@ -132,7 +145,7 @@ pub fn arrange(rows: &[Row], view: &View, sort: Option<Sort>) -> Vec<(Option<Buc
             None => groups.push((bucket, vec![i])),
         }
     }
-    if view.group_by.is_some_and(|key| key != Key::Status) {
+    if (view.group_by).is_some_and(|key| !matches!(key, Key::Status | Key::Recent)) {
         groups.sort_by(|(a, _), (b, _)| {
             let last =
                 |b: &Option<Bucket>| matches!(b, Some(Bucket::Value(v)) if v == "?" || v == NONE);
