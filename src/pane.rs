@@ -241,16 +241,21 @@ pub fn derive(host: &str, session: &str, tab: &str, src: &Source) -> Pane {
     let others = || {
         src.records
             .iter()
-            .filter(|(id, _)| *id != TURN && *id != USAGE && *id != "ask")
+            .filter(|(id, _)| *id != TURN && *id != USAGE && *id != "ask" && *id != ANSWERED)
             .map(|(_, r)| r)
     };
     let main = src
         .records
         .get("")
         .or_else(|| others().min_by_key(|r| rank(&r.state)));
+    let root = main;
+    let main = main.map(|m| match src.records.get(ANSWERED) {
+        Some(answered) if m.state == "working" => answered,
+        _ => m,
+    });
     let mut children = BTreeMap::new();
     for record in others() {
-        if !main.is_some_and(|m| std::ptr::eq(m, record)) {
+        if !root.is_some_and(|m| std::ptr::eq(m, record)) {
             *children.entry(record.state.clone()).or_insert(0) += 1;
         }
     }
@@ -331,6 +336,10 @@ pub fn derive(host: &str, session: &str, tab: &str, src: &Source) -> Pane {
 /// The sub-record a hook writes beside an agent's own status in a plain Rex pane, to carry the
 /// turn's final message that the agent's own `done` leaves out.
 const TURN: &str = "turn";
+
+/// The sub-record a hook writes when Claude has answered while its background work goes on. Claude
+/// itself reports `working` until that ends, so this one speaks for the pane instead.
+const ANSWERED: &str = "answered";
 
 use crate::harness::usage::{REPORT_ID as USAGE, Usage};
 
@@ -465,6 +474,36 @@ mod tests {
             ("unknown", "inferred", None)
         );
         assert!(alone.children.is_empty());
+    }
+
+    #[test]
+    fn an_answer_with_background_work_left_is_done() {
+        let with = |state: &str| {
+            with_records(serde_json::json!([
+                {"state": state, "app": "claude-code", "updated_at": "2026-01-01T00:00:09Z"},
+                {"id": "a1", "state": "working", "app": "claude-code"},
+                {"id": "answered", "state": "done", "app": "claude-code", "msg": "answered, still running",
+                 "updated_at": "2026-01-01T00:00:05Z"},
+            ]))
+        };
+        let pane = with("working");
+        assert_eq!(
+            (
+                pane.state.as_str(),
+                pane.msg.as_deref(),
+                pane.updated_at.as_deref()
+            ),
+            (
+                "done",
+                Some("answered, still running"),
+                Some("2026-01-01T00:00:05Z")
+            )
+        );
+        assert_eq!(pane.children, BTreeMap::from([("working".to_owned(), 1)]));
+        for state in ["blocked", "done", "idle"] {
+            let pane = with(state);
+            assert_eq!((pane.state.as_str(), pane.msg), (state, None));
+        }
     }
 
     #[test]

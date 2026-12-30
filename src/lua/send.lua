@@ -26,16 +26,17 @@ if aerr then return fail("session.attach", aerr) end
 local status, serr = rex.block.call(term, "program_status", where)
 if not status then return fail("program_status", serr) end
 local rank = { blocked = 0, error = 1, done = 2, working = 3, idle = 4 }
-local main
+local root, main, answered
 for _, r in ipairs(status.records or {}) do
   local id = r.id or ""
+  if id == "answered" then answered = r end
   if id == "" then
-    main = r
-    break
-  end
-  if id ~= "turn" and id ~= "ask"
+    root = r
+  elseif id ~= "turn" and id ~= "ask" and id ~= "answered"
       and (not main or (rank[r.state] or 5) < (rank[main.state] or 5)) then main = r end
 end
+main = root or main
+if main and main.state == "working" and answered then main = answered end
 -- Same state and kind: a fresh report of the same wait (a hook's notification for the dialog
 -- already up) is no change. The fingerprint below tells one dialog from another.
 local function wait(state, kind)
